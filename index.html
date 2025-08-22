@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gymnast Mental Training App Lite</title>
+  <meta name="description" content="En lättviktsapp för mental träning för gymnaster.">
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css" />
+  <!-- React via CDN (UMD) + Babel för JSX i browsern -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <noscript>Den här appen kräver JavaScript.</noscript>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // ------- Hjälpfunktioner -------
+    const ls = {
+      get(key, fallback) {
+        try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+        catch { return fallback; }
+      },
+      set(key, value) {
+        localStorage.setItem(key, JSON.stringify(value));
+      }
+    };
+
+    const formatTime = (sec) => {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    };
+
+    const beep = (ms = 200) => {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = 880;
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start();
+        g.gain.setValueAtTime(0.2, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + ms/1000);
+        o.stop(ctx.currentTime + ms/1000);
+      } catch {}
+    };
+
+    // ------- UI-komponenter -------
+    const TabButton = ({active, onClick, children}) => (
+      <button className={`tab ${active ? 'tab--active' : ''}`} onClick={onClick}>
+        {children}
+      </button>
+    );
+
+    const Card = ({title, children, right}) => (
+      <section className="card">
+        <header className="card__header">
+          <h2>{title}</h2>
+          <div>{right}</div>
+        </header>
+        <div className="card__body">{children}</div>
+      </section>
+    );
+
+    // ------- Vyer -------
+    const ExercisesView = ({exercises, setExercises}) => {
+      const [title, setTitle] = useState("");
+      const [desc, setDesc] = useState("");
+
+      const add = () => {
+        if (!title.trim()) return;
+        const next = [...exercises, { id: crypto.randomUUID(), title, desc, done:false, createdAt: Date.now() }];
+        setExercises(next);
+        ls.set("exercises", next);
+        setTitle(""); setDesc("");
+      };
+
+      const toggle = (id) => {
+        const next = exercises.map(x => x.id === id ? {...x, done: !x.done} : x);
+        setExercises(next); ls.set("exercises", next);
+      };
+
+      const remove = (id) => {
+        const next = exercises.filter(x => x.id !== id);
+        setExercises(next); ls.set("exercises", next);
+      };
+
+      return (
+        <>
+          <Card title="Lägg till övning">
+            <div className="row">
+              <input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Namn på övning (t.ex. 'Tryck-andning 4-4-6')" />
+              <button className="primary" onClick={add}>Lägg till</button>
+            </div>
+            <textarea value={desc} onChange={e=>setDesc(e.target.value)} placeholder="Beskrivning eller cues..."></textarea>
+          </Card>
+          <Card title="Mina övningar" right={<small>{exercises.filter(x=>!x.done).length} öppna</small>}>
+            <ul className="list">
+              {exercises.map(x=>(
+                <li key={x.id} className="list__item">
+                  <label className="checkbox">
+                    <input type="checkbox" checked={x.done} onChange={()=>toggle(x.id)} />
+                    <span className={x.done ? 'strike' : ''}>{x.title}</span>
+                  </label>
+                  {x.desc && <p className="muted">{x.desc}</p>}
+                  <div className="row">
+                    <button onClick={()=>remove(x.id)} className="ghost small">Ta bort</button>
+                  </div>
+                </li>
+              ))}
+              {exercises.length === 0 && <li className="muted">Inga övningar ännu.</li>}
+            </ul>
+          </Card>
+        </>
+      );
+    };
+
+    const BreathingView = () => {
+      const presets = [
+        { id:'box', name:'Box 4-4-4-4', pattern:[4,4,4,4] },
+        { id:'focus', name:'Fokus 4-7-8', pattern:[4,7,8,0]
